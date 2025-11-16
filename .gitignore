@@ -138,3 +138,4 @@ pipeline_checkpoints/
 *~
 .DS_Store
 
+.history/

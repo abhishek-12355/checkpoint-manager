@@ -1,5 +1,6 @@
 """Configuration class for CheckpointManager."""
 
+import logging
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -15,7 +16,8 @@ class CheckpointManagerConfig:
         self,
         checkpoint_dir: str = "./.checkpoints",
         compression_enabled: bool = False,
-        compression_format: str = "gzip"
+        compression_format: str = "gzip",
+        log_level: str = "INFO"
     ):
         """
         Initialize CheckpointManagerConfig.
@@ -24,6 +26,7 @@ class CheckpointManagerConfig:
             checkpoint_dir: Directory to store checkpoints (default: './.checkpoints')
             compression_enabled: Whether compression is enabled (default: False)
             compression_format: Compression format - 'gzip' or 'bz2' (default: 'gzip')
+            log_level: Logging level - 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL' (default: 'INFO')
         
         Raises:
             ValueError: If compression_format is not 'gzip' or 'bz2'
@@ -34,6 +37,7 @@ class CheckpointManagerConfig:
         self.checkpoint_dir = checkpoint_dir
         self.compression_enabled = compression_enabled
         self.compression_format = compression_format
+        self.log_level = log_level
     
     @classmethod
     def from_yaml_file(
@@ -57,9 +61,13 @@ class CheckpointManagerConfig:
             FileNotFoundError: If the YAML file doesn't exist
             ValueError: If the configuration is invalid
         """
+        logger = logging.getLogger(__name__)
+        logger.debug(f"Loading configuration from YAML file: {path}")
+        
         try:
             import yaml
         except ImportError:
+            logger.error("PyYAML is not installed")
             raise ImportError(
                 "PyYAML is required to load YAML configuration. "
                 "Install it with: pip install pyyaml"
@@ -67,23 +75,30 @@ class CheckpointManagerConfig:
         
         yaml_path = Path(path)
         if not yaml_path.exists():
+            logger.error(f"Configuration file not found: {path}")
             raise FileNotFoundError(f"Configuration file not found: {path}")
         
         try:
             with open(yaml_path, 'r') as f:
                 data = yaml.safe_load(f)
+            logger.debug(f"Successfully parsed YAML file: {path}")
         except Exception as e:
+            logger.error(f"Failed to parse YAML file {path}: {e}")
             raise ValueError(f"Failed to parse YAML file: {e}")
         
         if section:
             if not isinstance(data, dict) or section not in data:
+                logger.error(f"Section '{section}' not found in YAML file")
                 raise ValueError(
                     f"Section '{section}' not found in YAML file. "
                     f"Available top-level keys: {list(data.keys()) if isinstance(data, dict) else 'N/A'}"
                 )
             data = data[section]
+            logger.debug(f"Extracted section '{section}' from YAML file")
         
-        return cls.from_dict(data)
+        config = cls.from_dict(data)
+        logger.info(f"Configuration loaded successfully from {path}")
+        return config
     
     @classmethod
     def from_yaml_dict(
@@ -124,6 +139,7 @@ class CheckpointManagerConfig:
             data: Dictionary containing configuration. Expected keys:
                 - checkpoint_dir: str (optional)
                 - compression: dict with 'enabled' (bool) and 'format' (str) keys (optional)
+                - log_level: str (optional) - 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'
         
         Returns:
             CheckpointManagerConfig instance
@@ -131,10 +147,14 @@ class CheckpointManagerConfig:
         Raises:
             ValueError: If the configuration is invalid
         """
+        logger = logging.getLogger(__name__)
+        
         if not isinstance(data, dict):
+            logger.error(f"Configuration data must be a dictionary, got {type(data)}")
             raise ValueError(f"Configuration data must be a dictionary, got {type(data)}")
         
         checkpoint_dir = data.get("checkpoint_dir", "./.checkpoints")
+        log_level = data.get("log_level", "INFO")
         
         compression_data = data.get("compression", {})
         if isinstance(compression_data, dict):
@@ -145,10 +165,13 @@ class CheckpointManagerConfig:
             compression_enabled = bool(compression_data) if compression_data else False
             compression_format = "gzip"
         
+        logger.debug(f"Creating config: checkpoint_dir={checkpoint_dir}, compression_enabled={compression_enabled}, compression_format={compression_format}, log_level={log_level}")
+        
         return cls(
             checkpoint_dir=checkpoint_dir,
             compression_enabled=compression_enabled,
-            compression_format=compression_format
+            compression_format=compression_format,
+            log_level=log_level
         )
     
     def to_dict(self) -> Dict[str, Any]:
@@ -163,6 +186,7 @@ class CheckpointManagerConfig:
             "compression": {
                 "enabled": self.compression_enabled,
                 "format": self.compression_format
-            }
+            },
+            "log_level": self.log_level
         }
 
